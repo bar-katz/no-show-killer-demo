@@ -55,6 +55,10 @@
   details.customize>summary::-webkit-details-marker{display:none;}
   details.customize>summary .chev{margin-inline-start:auto;transition:transform .2s;}
   details.customize[open]>summary .chev{transform:rotate(180deg);}
+  .share-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:0 16px 16px;}
+  #f-share{background:var(--accent);color:#fff;border:0;cursor:pointer;font-size:13px;font-weight:700;padding:8px 14px;border-radius:999px;}
+  #f-share:active{transform:translateY(1px);}
+  .share-msg{font-size:12px;color:var(--accent);font-weight:700;}
   .fields{
     padding:12px 16px 18px;
     display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
@@ -210,6 +214,10 @@
         <label for="f-retainer">ריטיינר חודשי ₪ (אופציונלי)</label>
         <input id="f-retainer" type="number" min="0" step="10" placeholder="—">
       </div>
+    </div>
+    <div class="share-row">
+      <button type="button" id="f-share">🔗 העתק קישור מותאם ללקוח</button>
+      <span class="share-msg" id="f-share-msg"></span>
     </div>
   </details>
 
@@ -529,10 +537,65 @@ function bind() {
   g("f-target").addEventListener("input",   () => { state.target   = Math.min(100, Math.max(0, readNum("f-target")  ?? 0)); render(); });
   g("f-setup").addEventListener("input",    () => { state.setup    = readNum("f-setup");    renderOnePager(derive()); });
   g("f-retainer").addEventListener("input", () => { state.retainer = readNum("f-retainer"); render(); });
+  g("f-share").addEventListener("click", onShare);
+}
+
+/* ============================================================
+   Per-client shareable link: read state from ?params on load,
+   and build/copy a tailored link from the current customize values.
+   ============================================================ */
+const PARAM_MAP = { clinic:"c", vertical:"v", slot:"s", appts:"a", current:"cur", target:"tgt", setup:"setup", retainer:"ret" };
+
+function applyParams() {
+  const q = new URLSearchParams(location.search);
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el != null) el.value = v; };
+  for (const [key, p] of Object.entries(PARAM_MAP)) {
+    if (!q.has(p)) continue;
+    const raw = q.get(p);
+    if (key === "clinic") { state.clinic = raw; setVal("f-clinic", raw); }
+    else if (key === "vertical") {
+      const v = raw === "aesthetic" ? "aesthetic" : "dental";
+      state.vertical = v; setVal("f-vertical", v);
+    } else {
+      const n = Number(raw);
+      if (!Number.isFinite(n)) continue;
+      const clamped = (key === "current" || key === "target") ? Math.min(100, Math.max(0, n)) : Math.max(0, n);
+      state[key] = clamped; setVal("f-" + key, String(clamped));
+    }
+  }
+  if (q.has(PARAM_MAP.vertical)) {
+    const av = document.querySelector(".wa-avatar");
+    if (av) av.textContent = state.vertical === "dental" ? "🦷" : "💉";
+  }
+}
+
+function buildShareUrl() {
+  const q = new URLSearchParams();
+  q.set(PARAM_MAP.clinic, state.clinic);
+  q.set(PARAM_MAP.vertical, state.vertical);
+  q.set(PARAM_MAP.slot, state.slot);
+  q.set(PARAM_MAP.appts, state.appts);
+  q.set(PARAM_MAP.current, state.current);
+  q.set(PARAM_MAP.target, state.target);
+  if (state.setup != null)    q.set(PARAM_MAP.setup, state.setup);
+  if (state.retainer != null) q.set(PARAM_MAP.ret, state.retainer);
+  return location.origin + location.pathname + "?" + q.toString();
+}
+
+function onShare() {
+  const url = buildShareUrl();
+  const msg = document.getElementById("f-share-msg");
+  const ok = () => { if (msg) { msg.textContent = "✓ הקישור הועתק"; setTimeout(() => msg.textContent = "", 2500); } };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(ok, () => { if (msg) msg.textContent = url; });
+  } else if (msg) {
+    msg.textContent = url; // fallback: show it to copy manually
+  }
 }
 
 /* ---- boot ---- */
 bind();
+applyParams();
 chat.reset();
 render();
 </script>
